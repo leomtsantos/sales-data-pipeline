@@ -1,49 +1,35 @@
 # Sales Data Pipeline
 
-Projeto de Engenharia de Dados que implementa um pipeline local de vendas utilizando Python, PostgreSQL, dbt e Docker.
+Pipeline local de Engenharia de Dados desenvolvido com **Python, PostgreSQL, dbt e Docker**.
 
-## Objetivo
-
-Construir um pipeline simples para praticar fundamentos de Engenharia de Dados, incluindo:
-
-- ingestão de arquivos CSV;
-- carga de dados em PostgreSQL;
-- transformação com dbt;
-- modelagem em camadas;
-- testes de qualidade;
-- consultas analíticas;
-- execução local com Docker.
+O projeto ingere dados de vendas a partir de arquivos CSV, armazena os registros em tabelas raw no PostgreSQL e utiliza o dbt para construir modelos de staging e uma tabela fato preparada para análises de negócio.
 
 ## Arquitetura
 
 ```text
-CSV
- ↓
-Python
- ↓
-PostgreSQL
- ↓
-dbt
- ↓
-Tabelas analíticas
+CSV → Python/pandas → PostgreSQL Raw → dbt Staging → dbt Mart → Analytics
 ```
 
-O fluxo de dados está organizado em três camadas principais:
+### Diagrama da arquitetura
 
-```text
-CSV → Raw → Staging → Mart
-```
+![Arquitetura do Sales Data Pipeline](docs/architecture.png)
+
+O fluxo está organizado em três camadas:
+
+- **Raw:** dados carregados diretamente dos arquivos CSV;
+- **Staging:** limpeza, seleção e padronização dos dados;
+- **Mart:** construção da tabela analítica `fact_sales`.
 
 ## Tecnologias utilizadas
 
 - Python
 - pandas
 - psycopg2
-- PostgreSQL
+- PostgreSQL 16
 - dbt
-- Docker
+- Docker e Docker Compose
 - SQL
-- Git
+- Git e GitHub
 
 ## Estrutura do projeto
 
@@ -51,304 +37,261 @@ CSV → Raw → Staging → Mart
 sales-data-pipeline/
 ├── data/
 │   ├── customers.csv
-│   ├── products.csv
+│   ├── order_items.csv
 │   ├── orders.csv
-│   └── order_items.csv
-│
-├── src/
-│   ├── load_customers.py
-│   ├── load_products.py
-│   ├── load_orders.py
-│   └── load_order_items.py
-│
+│   └── products.csv
+├── docs/
+│   ├── architecture.png
+│   ├── dbt-lineage.png
+│   └── fact-sales-result.png
+├── ecommerce_dbt/
+│   ├── models/
+│   │   ├── marts/
+│   │   │   └── fact_sales.sql
+│   │   └── staging/
+│   │       ├── schema.yml
+│   │       ├── sources.yml
+│   │       ├── stg_customers.sql
+│   │       ├── stg_order_items.sql
+│   │       ├── stg_orders.sql
+│   │       └── stg_products.sql
+│   └── dbt_project.yml
 ├── sql/
 │   └── create_tables.sql
-│
-├── ecommerce_dbt/
-│   └── models/
-│       ├── staging/
-│       │   ├── sources.yml
-│       │   ├── schema.yml
-│       │   ├── stg_customers.sql
-│       │   ├── stg_products.sql
-│       │   ├── stg_orders.sql
-│       │   └── stg_order_items.sql
-│       │
-│       └── marts/
-│           └── fact_sales.sql
-│
+├── src/
+│   ├── load_customers.py
+│   ├── load_order_items.py
+│   ├── load_orders.py
+│   └── load_products.py
+├── .env.example
 ├── docker-compose.yml
 ├── requirements.txt
-├── .env.example
-├── .gitignore
 └── README.md
 ```
 
 ## Dados de entrada
 
-O projeto utiliza quatro arquivos CSV:
+O pipeline utiliza quatro arquivos CSV:
 
-- `customers.csv`: dados dos clientes;
-- `products.csv`: catálogo de produtos;
-- `orders.csv`: pedidos realizados;
-- `order_items.csv`: itens associados aos pedidos.
+| Arquivo | Conteúdo |
+|---|---|
+| `customers.csv` | Cadastro de clientes |
+| `products.csv` | Catálogo, categorias e preços dos produtos |
+| `orders.csv` | Pedidos e datas das vendas |
+| `order_items.csv` | Produtos e quantidades de cada pedido |
 
-## Camada Raw
+## Funcionamento do pipeline
 
-Os arquivos CSV são lidos utilizando Python e pandas.
+### 1. Ingestão
 
-Os dados são enviados ao PostgreSQL através do psycopg2 e armazenados nas seguintes tabelas:
+Os scripts Python leem os arquivos CSV com pandas e carregam os registros nas tabelas:
 
-- `raw_customers`
-- `raw_products`
-- `raw_orders`
-- `raw_order_items`
+- `raw_customers`;
+- `raw_products`;
+- `raw_orders`;
+- `raw_order_items`.
 
-Os scripts utilizam `ON CONFLICT DO NOTHING` para evitar a duplicação dos registros quando uma carga é executada novamente.
+As inserções utilizam `ON CONFLICT DO NOTHING` para impedir a duplicação de identificadores quando uma carga é executada novamente.
 
-## Camada Staging
+### 2. Transformação
 
-O dbt utiliza as tabelas raw como sources e cria os seguintes modelos de staging:
+O dbt utiliza as tabelas raw como sources e cria os modelos:
 
-- `stg_customers`
-- `stg_products`
-- `stg_orders`
-- `stg_order_items`
+- `stg_customers`;
+- `stg_products`;
+- `stg_orders`;
+- `stg_order_items`.
 
-A camada staging é responsável pela limpeza e padronização inicial dos dados antes da construção dos modelos analíticos.
+Esses modelos formam a camada de staging utilizada pela camada analítica.
 
-## Camada Mart
+### 3. Modelagem analítica
 
-O principal modelo analítico do projeto é:
+O modelo `fact_sales` combina pedidos, itens e produtos. Cada linha representa um item vendido e contém:
 
-- `fact_sales`
+- pedido e data da venda;
+- cliente e produto;
+- quantidade e preço;
+- valor total do item.
 
-Esse modelo combina dados de:
-
-- pedidos;
-- itens dos pedidos;
-- produtos.
-
-O valor de cada item vendido é calculado através de:
+O valor é calculado por:
 
 ```text
 total_value = quantity × price
 ```
 
-A `fact_sales` possui informações como:
+### Lineage dos modelos
 
-- pedido;
-- data da venda;
-- cliente;
-- produto;
-- quantidade;
-- preço;
-- valor total.
+O lineage gerado pelo dbt apresenta as dependências entre os modelos de staging e a tabela analítica `fact_sales`.
 
-## Consultas analíticas
+![Lineage dos modelos dbt](docs/dbt-lineage.png)
 
-A partir da `fact_sales`, é possível responder perguntas de negócio como:
+## Qualidade dos dados
 
-- Qual é a receita total?
-- Qual é a receita por mês?
-- Quais produtos venderam mais unidades?
+O projeto utiliza testes do dbt nos principais identificadores da camada de staging:
 
-### Receita total
+- `unique` para detectar identificadores duplicados;
+- `not_null` para detectar identificadores nulos.
 
-Com os dados de exemplo utilizados no projeto:
-
-```text
-R$ 3.830,00
-```
-
-### Receita mensal
-
-```text
-Janeiro/2026   → R$ 1.510,00
-Fevereiro/2026 → R$ 2.120,00
-Março/2026     → R$   200,00
-```
-
-### Produtos mais vendidos
-
-```text
-Produto 2 → 4 unidades
-Produto 3 → 3 unidades
-Produto 1 → 2 unidades
-Produto 5 → 1 unidade
-Produto 4 → 1 unidade
-```
-
-## Testes de qualidade
-
-Foram implementados testes de qualidade com dbt nos principais identificadores dos modelos staging.
-
-Os testes utilizados são:
-
-- `unique`
-- `not_null`
-
-Eles verificam se os identificadores não possuem valores duplicados ou nulos.
-
-Para executar os testes:
+Atualmente são executados oito testes de qualidade:
 
 ```bash
 dbt test
 ```
 
-Atualmente o projeto possui 8 testes de dados.
+## Como executar
 
-## Como executar o projeto
-
-### 1. Criar e ativar o ambiente virtual
-
-No Windows:
+### 1. Clone o repositório
 
 ```bash
+git clone https://github.com/leomtsantos/sales-data-pipeline.git
+cd sales-data-pipeline
+```
+
+### 2. Crie e ative o ambiente virtual
+
+No PowerShell:
+
+```powershell
 python -m venv .venv
-```
-
-Ative o ambiente:
-
-```bash
-.venv\Scripts\activate
-```
-
-### 2. Instalar as dependências
-
-```bash
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 3. Configurar as variáveis de ambiente
+### 3. Configure as variáveis de ambiente
 
-Crie um arquivo `.env` baseado no `.env.example`.
+Crie o arquivo `.env` a partir do `.env.example`:
 
-Exemplo:
+```powershell
+Copy-Item .env.example .env
+```
+
+Configuração local utilizada:
 
 ```env
-DB_HOST=localhost
-DB_PORT=5432
+DB_HOST=127.0.0.1
+DB_PORT=5433
 DB_NAME=ecommerce
 DB_USER=postgres
-DB_PASSWORD=your_password
+DB_PASSWORD=postgres
 ```
 
-### 4. Subir o PostgreSQL
+> A porta `5433` no host evita conflito com outra instalação local do PostgreSQL. Dentro do container, o PostgreSQL continua utilizando a porta `5432`.
 
-Com Docker Desktop em execução:
+### 4. Inicie o PostgreSQL
 
-```bash
+```powershell
 docker compose up -d
+docker compose ps
 ```
 
-### 5. Criar as tabelas raw
+### 5. Crie as tabelas raw
 
-Execute o arquivo:
-
-```text
-sql/create_tables.sql
+```powershell
+Get-Content .\sql\create_tables.sql | docker exec -i sales_postgres psql -U postgres -d ecommerce
 ```
 
-no banco PostgreSQL.
+### 6. Execute as cargas
 
-### 6. Executar as cargas
-
-Na raiz do projeto:
-
-```bash
-python src/load_customers.py
-python src/load_products.py
-python src/load_orders.py
-python src/load_order_items.py
+```powershell
+python .\src\load_customers.py
+python .\src\load_products.py
+python .\src\load_orders.py
+python .\src\load_order_items.py
 ```
 
-### 7. Executar as transformações dbt
+### 7. Configure o profile do dbt
 
-Entre no projeto dbt:
+Crie ou atualize o arquivo `%USERPROFILE%\.dbt\profiles.yml`:
 
-```bash
-cd ecommerce_dbt
+```yaml
+ecommerce_dbt:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: 127.0.0.1
+      port: 5433
+      user: postgres
+      password: postgres
+      dbname: ecommerce
+      schema: public
+      threads: 4
 ```
 
-Teste a conexão:
+### 8. Execute as transformações e os testes
 
-```bash
+```powershell
+Set-Location .\ecommerce_dbt
 dbt debug
-```
-
-Execute os modelos:
-
-```bash
 dbt run
-```
-
-Execute os testes:
-
-```bash
 dbt test
 ```
 
-## Fluxo completo
+## Validação do pipeline
 
-O pipeline implementado neste projeto segue o fluxo:
+O projeto foi validado ponta a ponta, desde a ingestão dos arquivos CSV até a construção da tabela `fact_sales`.
 
-```text
-customers.csv ────┐
-products.csv ─────┤
-orders.csv ───────┼──→ Python/pandas
-order_items.csv ──┘
-                        ↓
-                   PostgreSQL
-                        ↓
-                    Raw tables
-                        ↓
-                       dbt
-                        ↓
-                 Staging models
-                        ↓
-                   fact_sales
-                        ↓
-               Análises de vendas
-```
+Foram verificados:
 
-## Conceitos praticados
-
-Este projeto foi desenvolvido para praticar conceitos fundamentais de Engenharia de Dados, incluindo:
-
-- ingestão de dados;
-- pipelines de dados;
-- leitura de CSV com pandas;
-- conexão entre Python e PostgreSQL;
-- SQL;
-- idempotência;
-- prevenção de duplicações;
-- Docker;
-- dbt;
-- sources e `source()`;
-- dependências entre modelos com `ref()`;
-- modelagem Raw → Staging → Mart;
-- tabela fato;
-- testes de qualidade;
-- consultas analíticas;
-- Git e versionamento de código.
+- carregamento das quatro fontes no PostgreSQL;
+- criação dos modelos de staging;
+- construção da tabela analítica;
+- aprovação dos oito testes do dbt;
+- dependências entre os modelos por meio do lineage;
+- repetição das cargas sem duplicar identificadores existentes;
+- execução de consultas analíticas sobre os dados transformados.
 
 ## Resultado
 
-Ao final, o projeto implementa um pipeline local completo:
+Após a execução do pipeline, os dados ficam disponíveis na tabela `analytics.fact_sales`.
 
-```text
-CSV
- ↓
-Python
- ↓
-PostgreSQL
- ↓
-dbt
- ↓
-Modelos analíticos
- ↓
-Análises de vendas
+![Resultado da fact_sales no PostgreSQL](docs/fact-sales-result.png)
+
+Exemplo de consulta:
+
+```sql
+SELECT
+    order_id,
+    order_date,
+    customer_id,
+    product_id,
+    quantity,
+    price,
+    total_value
+FROM analytics.fact_sales
+ORDER BY order_date, order_id, product_id;
 ```
 
-O projeto demonstra, de forma prática, a integração entre Python, SQL, PostgreSQL, dbt e Docker na construção de um pipeline de Engenharia de Dados.
+Com os dados de exemplo, o pipeline permite analisar:
+
+- receita total;
+- receita por período;
+- produtos com maior volume de vendas;
+- quantidade vendida por produto;
+- composição dos pedidos.
+
+## Limitações atuais
+
+- execução manual dos scripts de ingestão;
+- cargas adequadas a pequenos volumes de dados;
+- ausência de testes automatizados para o código Python;
+- cobertura de testes do dbt concentrada na camada de staging;
+- ambiente preparado exclusivamente para desenvolvimento local.
+
+## Próximos passos
+
+- automatizar o fluxo completo de ingestão e transformação;
+- adicionar testes de relacionamento e regras de negócio no dbt;
+- criar testes automatizados para os scripts Python;
+- implementar cargas em lote ou incrementais;
+- configurar CI/CD com GitHub Actions;
+- adicionar monitoramento e observabilidade;
+- conectar a camada Mart a um dashboard.
+
+## Resultado final
+
+O projeto demonstra, de forma prática, a construção de um pipeline local com ingestão, armazenamento, transformação, testes de qualidade e disponibilização de dados para análise.
+
+```text
+CSV → Python → PostgreSQL → dbt → fact_sales → Analytics
+```
