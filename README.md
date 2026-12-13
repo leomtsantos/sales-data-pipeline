@@ -1,8 +1,10 @@
-# Sales Data Pipeline
+# Integração e preparação de dados de vendas
 
-Pipeline local de Engenharia de Dados desenvolvido com **Python, PostgreSQL, dbt e Docker**.
+Pipeline desenvolvido com Python, PostgreSQL, dbt e Docker para integrar e preparar dados de vendas para análise.
 
-O projeto ingere dados de vendas a partir de arquivos CSV, armazena os registros em tabelas raw no PostgreSQL e utiliza o dbt para construir modelos de staging e uma tabela fato preparada para análises de negócio.
+O processo reúne informações de clientes, produtos, pedidos e itens vendidos, originalmente distribuídas em arquivos CSV, em uma base estruturada para consultas e análises comerciais.
+
+A solução inclui ingestão, tratamento, padronização e testes de qualidade dos dados, além da construção de uma tabela fato que permite analisar receita, volume de vendas e desempenho de produtos.
 
 ## Arquitetura
 
