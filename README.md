@@ -12,7 +12,7 @@ CSV → Python/pandas → PostgreSQL Raw → dbt Staging → dbt Mart → Analyt
 
 ### Diagrama da arquitetura
 
-![Arquitetura do Sales Data Pipeline](docs/architecture.png)
+![Arquitetura do Sales Data Pipeline](docs/sales-data-pipeline-architecture.png)
 
 O fluxo está organizado em três camadas:
 
