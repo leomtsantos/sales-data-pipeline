@@ -1,173 +1,64 @@
-# Integração e preparação de dados de vendas
+**English** | [Português (BR)](README.pt-BR.md)
 
-Pipeline desenvolvido com Python, PostgreSQL, dbt e Docker para integrar e preparar dados de vendas para análise.
+# Sales Data Pipeline
 
-O processo reúne informações de clientes, produtos, pedidos e itens vendidos, originalmente distribuídas em arquivos CSV, em uma base estruturada para consultas e análises comerciais.
+A Python, PostgreSQL, dbt and Docker pipeline that integrates customer, product, order and order-item CSV data into a structured analytical dataset for revenue, sales volume and product performance analysis.
 
-A solução inclui ingestão, tratamento, padronização e testes de qualidade dos dados, além da construção de uma tabela fato que permite analisar receita, volume de vendas e desempenho de produtos.
-
-## Arquitetura
+## Architecture
 
 ```text
 CSV → Python/pandas → PostgreSQL Raw → dbt Staging → dbt Mart → Analytics
 ```
 
-### Diagrama da arquitetura
+![Architecture](docs/sales-data-pipeline-architecture.png)
 
-![Arquitetura do Sales Data Pipeline](docs/sales-data-pipeline-architecture.png)
+Raw stores source records, Staging cleans and standardizes them, and Mart builds the analytical `fact_sales` table.
 
-O fluxo está organizado em três camadas:
+## Technologies
 
-- **Raw:** dados carregados diretamente dos arquivos CSV;
-- **Staging:** limpeza, seleção e padronização dos dados;
-- **Mart:** construção da tabela analítica `fact_sales`.
+Python, pandas, psycopg2, PostgreSQL 16, dbt, Docker Compose, SQL, Git and GitHub.
 
-## Tecnologias utilizadas
+## Repository structure
 
-- Python
-- pandas
-- psycopg2
-- PostgreSQL 16
-- dbt
-- Docker e Docker Compose
-- SQL
-- Git e GitHub
+- `data/`: customers.csv, products.csv, orders.csv and order_items.csv.
+- `src/`: Python ingestion scripts for each source.
+- `sql/create_tables.sql`: raw table definitions.
+- `ecommerce_dbt/models/staging/`: source definitions, schema tests and staging models.
+- `ecommerce_dbt/models/marts/fact_sales.sql`: analytical fact table.
+- `docs/`: architecture, lineage and result images.
+- `.env.example`, `docker-compose.yml`, `requirements.txt`: local configuration.
 
-## Estrutura do projeto
+## Pipeline
 
-```text
-sales-data-pipeline/
-├── data/
-│   ├── customers.csv
-│   ├── order_items.csv
-│   ├── orders.csv
-│   └── products.csv
-├── docs/
-│   ├── architecture.png
-│   ├── dbt-lineage.png
-│   └── fact-sales-result.png
-├── ecommerce_dbt/
-│   ├── models/
-│   │   ├── marts/
-│   │   │   └── fact_sales.sql
-│   │   └── staging/
-│   │       ├── schema.yml
-│   │       ├── sources.yml
-│   │       ├── stg_customers.sql
-│   │       ├── stg_order_items.sql
-│   │       ├── stg_orders.sql
-│   │       └── stg_products.sql
-│   └── dbt_project.yml
-├── sql/
-│   └── create_tables.sql
-├── src/
-│   ├── load_customers.py
-│   ├── load_order_items.py
-│   ├── load_orders.py
-│   └── load_products.py
-├── .env.example
-├── docker-compose.yml
-├── requirements.txt
-└── README.md
-```
+Python loads the four CSV sources into raw tables using `ON CONFLICT DO NOTHING` to prevent duplicate identifiers on repeated loads. dbt transforms these sources into four staging models. The fact table joins orders, items and products at sold-item grain, including order date, customer, product, quantity, price and total value (quantity × price).
 
-## Dados de entrada
+![dbt lineage](docs/dbt-lineage.png)
 
-O pipeline utiliza quatro arquivos CSV:
+## Data quality
 
-| Arquivo | Conteúdo |
-|---|---|
-| `customers.csv` | Cadastro de clientes |
-| `products.csv` | Catálogo, categorias e preços dos produtos |
-| `orders.csv` | Pedidos e datas das vendas |
-| `order_items.csv` | Produtos e quantidades de cada pedido |
+Eight dbt tests check uniqueness and non-null identifiers in staging. The documented end-to-end validation includes ingestion, staging and mart creation, passing tests, lineage, repeated loads without duplicate identifiers and analytical queries.
 
-## Funcionamento do pipeline
+## Running locally
 
-### 1. Ingestão
-
-Os scripts Python leem os arquivos CSV com pandas e carregam os registros nas tabelas:
-
-- `raw_customers`;
-- `raw_products`;
-- `raw_orders`;
-- `raw_order_items`.
-
-As inserções utilizam `ON CONFLICT DO NOTHING` para impedir a duplicação de identificadores quando uma carga é executada novamente.
-
-### 2. Transformação
-
-O dbt utiliza as tabelas raw como sources e cria os modelos:
-
-- `stg_customers`;
-- `stg_products`;
-- `stg_orders`;
-- `stg_order_items`.
-
-Esses modelos formam a camada de staging utilizada pela camada analítica.
-
-### 3. Modelagem analítica
-
-O modelo `fact_sales` combina pedidos, itens e produtos. Cada linha representa um item vendido e contém:
-
-- pedido e data da venda;
-- cliente e produto;
-- quantidade e preço;
-- valor total do item.
-
-O valor é calculado por:
-
-```text
-total_value = quantity × price
-```
-
-### Lineage dos modelos
-
-O lineage gerado pelo dbt apresenta as dependências entre os modelos de staging e a tabela analítica `fact_sales`.
-
-![Lineage dos modelos dbt](docs/dbt-lineage.png)
-
-## Qualidade dos dados
-
-O projeto utiliza testes do dbt nos principais identificadores da camada de staging:
-
-- `unique` para detectar identificadores duplicados;
-- `not_null` para detectar identificadores nulos.
-
-Atualmente são executados oito testes de qualidade:
-
-```bash
-dbt test
-```
-
-## Como executar
-
-### 1. Clone o repositório
-
-```bash
-git clone https://github.com/leomtsantos/sales-data-pipeline.git
-cd sales-data-pipeline
-```
-
-### 2. Crie e ative o ambiente virtual
-
-No PowerShell:
+In PowerShell:
 
 ```powershell
+git clone https://github.com/leomtsantos/sales-data-pipeline.git
+cd sales-data-pipeline
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
-
-### 3. Configure as variáveis de ambiente
-
-Crie o arquivo `.env` a partir do `.env.example`:
-
-```powershell
 Copy-Item .env.example .env
+docker compose up -d
+docker compose ps
+Get-Content .\sql\create_tables.sql | docker exec -i sales_postgres psql -U postgres -d ecommerce
+python .\src\load_customers.py
+python .\src\load_products.py
+python .\src\load_orders.py
+python .\src\load_order_items.py
 ```
 
-Configuração local utilizada:
+Local environment example:
 
 ```env
 DB_HOST=127.0.0.1
@@ -177,33 +68,9 @@ DB_USER=postgres
 DB_PASSWORD=postgres
 ```
 
-> A porta `5433` no host evita conflito com outra instalação local do PostgreSQL. Dentro do container, o PostgreSQL continua utilizando a porta `5432`.
+Host port 5433 avoids conflicts with another local PostgreSQL installation; the container uses 5432.
 
-### 4. Inicie o PostgreSQL
-
-```powershell
-docker compose up -d
-docker compose ps
-```
-
-### 5. Crie as tabelas raw
-
-```powershell
-Get-Content .\sql\create_tables.sql | docker exec -i sales_postgres psql -U postgres -d ecommerce
-```
-
-### 6. Execute as cargas
-
-```powershell
-python .\src\load_customers.py
-python .\src\load_products.py
-python .\src\load_orders.py
-python .\src\load_order_items.py
-```
-
-### 7. Configure o profile do dbt
-
-Crie ou atualize o arquivo `%USERPROFILE%\.dbt\profiles.yml`:
+Configure `%USERPROFILE%\.dbt\profiles.yml`:
 
 ```yaml
 ecommerce_dbt:
@@ -220,8 +87,6 @@ ecommerce_dbt:
       threads: 4
 ```
 
-### 8. Execute as transformações e os testes
-
 ```powershell
 Set-Location .\ecommerce_dbt
 dbt debug
@@ -229,71 +94,21 @@ dbt run
 dbt test
 ```
 
-## Validação do pipeline
+## Results
 
-O projeto foi validado ponta a ponta, desde a ingestão dos arquivos CSV até a construção da tabela `fact_sales`.
+The transformed data is available in `analytics.fact_sales`.
 
-Foram verificados:
-
-- carregamento das quatro fontes no PostgreSQL;
-- criação dos modelos de staging;
-- construção da tabela analítica;
-- aprovação dos oito testes do dbt;
-- dependências entre os modelos por meio do lineage;
-- repetição das cargas sem duplicar identificadores existentes;
-- execução de consultas analíticas sobre os dados transformados.
-
-## Resultado
-
-Após a execução do pipeline, os dados ficam disponíveis na tabela `analytics.fact_sales`.
-
-![Resultado da fact_sales no PostgreSQL](docs/fact-sales-result.png)
-
-Exemplo de consulta:
+![Fact table results](docs/fact-sales-result.png)
 
 ```sql
-SELECT
-    order_id,
-    order_date,
-    customer_id,
-    product_id,
-    quantity,
-    price,
-    total_value
+SELECT order_id, order_date, customer_id, product_id,
+       quantity, price, total_value
 FROM analytics.fact_sales
 ORDER BY order_date, order_id, product_id;
 ```
 
-Com os dados de exemplo, o pipeline permite analisar:
+The dataset supports total revenue, revenue by period, top-selling products, quantities by product and order composition.
 
-- receita total;
-- receita por período;
-- produtos com maior volume de vendas;
-- quantidade vendida por produto;
-- composição dos pedidos.
+## Current scope and next steps
 
-## Limitações atuais
-
-- execução manual dos scripts de ingestão;
-- cargas adequadas a pequenos volumes de dados;
-- ausência de testes automatizados para o código Python;
-- cobertura de testes do dbt concentrada na camada de staging;
-- ambiente preparado exclusivamente para desenvolvimento local.
-
-## Próximos passos
-
-- automatizar o fluxo completo de ingestão e transformação;
-- adicionar testes de relacionamento e regras de negócio no dbt;
-- criar testes automatizados para os scripts Python;
-- implementar cargas em lote ou incrementais;
-- configurar CI/CD com GitHub Actions;
-- adicionar monitoramento e observabilidade;
-- conectar a camada Mart a um dashboard.
-
-## Resultado final
-
-O projeto demonstra, de forma prática, a construção de um pipeline local com ingestão, armazenamento, transformação, testes de qualidade e disponibilização de dados para análise.
-
-```text
-CSV → Python → PostgreSQL → dbt → fact_sales → Analytics
-```
+The pipeline runs locally with manual ingestion, small data volumes, no automated Python tests and dbt tests concentrated in staging. Potential improvements include end-to-end automation, relationship and business-rule tests, batch or incremental loading, CI/CD, observability and a dashboard connected to the mart.
